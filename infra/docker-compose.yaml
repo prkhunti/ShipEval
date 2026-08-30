@@ -1,0 +1,192 @@
+services:
+
+  # ── Schema migrations ────────────────────────────────────────────────────────
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    env_file: ../.env
+    environment:
+      PYTHONPATH: /app
+    command: ["./scripts/migrate.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - sentinel_net
+    restart: "no"
+
+  # ── API ──────────────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    container_name: sentinel_api
+    ports:
+      - "8000:8000"
+    env_file: ../.env
+    environment:
+      PYTHONPATH: /app
+      EVAL_RUN_DISPATCH_ENABLED: "true"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../data:/app/data
+    networks:
+      - sentinel_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Worker ────────────────────────────────────────────────────────────────────
+  worker:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+      target: prod
+    container_name: sentinel_worker
+    env_file: ../.env
+    environment:
+      PYTHONPATH: /app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../data:/app/data
+    networks:
+      - sentinel_net
+    restart: unless-stopped
+
+  # ── Dashboard ─────────────────────────────────────────────────────────────────
+  dashboard:
+    build:
+      context: ..
+      dockerfile: apps/dashboard/Dockerfile
+    container_name: sentinel_dashboard
+    ports:
+      - "3000:3000"
+    env_file: ../.env
+    environment:
+      # Browser-side: must be reachable from the user's machine, not the Docker network
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - sentinel_net
+    restart: unless-stopped
+
+  # ── Test runner ───────────────────────────────────────────────────────────────
+  # Not started by "make up" — invoked explicitly via "make test".
+  # Uses the dev stage which includes all dev extras + tests/ directory.
+  test:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: dev
+    env_file: ../.env
+    environment:
+      PYTHONPATH: /app
+      SENTINEL_API_URL: http://api:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sentinel_net
+    profiles:
+      - test
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: sentinel_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel_eval}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentinel_net
+    restart: unless-stopped
+
+  # ── Redis ─────────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: sentinel_redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentinel_net
+    restart: unless-stopped
+
+  # -- Free local model --------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    profiles:
+      - local-llm
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - sentinel_net
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    profiles:
+      - local-llm
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - sentinel_net
+    restart: "no"
+
+volumes:
+  pg_data:
+  ollama_data:
+
+networks:
+  sentinel_net:
+    driver: bridge

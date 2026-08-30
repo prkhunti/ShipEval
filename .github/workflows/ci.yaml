@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create local environment file
+        run: make env
+
+      - name: Validate Compose files
+        run: |
+          docker compose -f infra/docker-compose.yaml config --quiet
+          docker compose -f infra/docker-compose.yaml \
+            -f infra/docker-compose.dev.yaml config --quiet
+
+      - name: Run Ruff
+        run: make lint
+
+      - name: Run mypy
+        run: make typecheck
+
+      - name: Run tests
+        run: make test
+
+      - name: Build dashboard
+        run: docker compose -f infra/docker-compose.yaml build dashboard
