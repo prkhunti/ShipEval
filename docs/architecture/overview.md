@@ -1,6 +1,6 @@
-# SentinelEval Architecture
+# ShipEval Architecture
 
-SentinelEval separates model access, system adaptation, evaluation policy, and
+ShipEval separates model access, system adaptation, evaluation policy, and
 runtime orchestration so each can evolve independently.
 
 ```mermaid

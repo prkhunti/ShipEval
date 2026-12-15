@@ -1,0 +1,20 @@
+# Only application sources and reviewed fixtures belong in the build context.
+**
+!pyproject.toml
+!LICENSE
+!alembic.ini
+!alembic/**
+!apps/**
+!packages/**
+!configs/**
+!tests/**
+!scripts/**
+!data/sample_cases/*.jsonl
+!data/baselines/baseline_v1.jsonl
+**/node_modules/
+**/.next/
+**/.env*
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
+**/*.tsbuildinfo

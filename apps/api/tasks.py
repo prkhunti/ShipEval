@@ -6,7 +6,7 @@ from celery import Celery
 
 from apps.api.config import settings
 
-_celery = Celery("sentinel-api-dispatch", broker=settings.redis_url)
+_celery = Celery("shipeval-api-dispatch", broker=settings.redis_url)
 
 
 def dispatch_eval_run(run_id: str) -> str:

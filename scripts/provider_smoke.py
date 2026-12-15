@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-if os.environ.get("SENTINEL_IN_DOCKER") != "1" and not Path("/.dockerenv").exists():
+if os.environ.get("SHIPEVAL_IN_DOCKER") != "1" and not Path("/.dockerenv").exists():
     sys.stderr.write("error: run this check through make provider-smoke\n")
     sys.exit(1)
 

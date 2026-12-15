@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Repository-specific guidance for SentinelEval. The portfolio-wide conventions in
+Repository-specific guidance for ShipEval. The portfolio-wide conventions in
 the parent `AGENTS.md` also apply.
 
 ## Project
 
-SentinelEval is an AI assurance, red-teaming, regression, and release-gating
+ShipEval is an AI assurance, red-teaming, regression, and release-gating
 platform. It evaluates registered systems asynchronously and persists case
 outputs, provider provenance, judge evidence, aggregate metrics, and gate
 decisions.
@@ -38,8 +38,9 @@ make typecheck      # mypy
 make check          # lint, typecheck, tests
 ```
 
-The repository is Docker-first. Use the base Compose file plus the development
-overlay; do not run application dependencies directly on the host.
+The application is Docker-first. Use the Compose development overlay for API/worker
+work. The standalone SDK and CLI support Python 3.12+ on the host without services;
+install `.[sdk-dev]` for its tests. Keep application dependencies in the platform extra.
 
 ## Implementation Rules
 
@@ -51,3 +52,10 @@ overlay; do not run application dependencies directly on the host.
 - Keep rule-based and mock paths deterministic and network-free.
 - Add a migration for every ORM schema change.
 - Update the end-to-end smoke when changing the run lifecycle.
+
+## Public toolkit
+
+- Welcome contributions with examples and tests; preserve existing rename changes.
+- Keep the standalone runner free of application/ORM/provider imports.
+- A passing gate means configured checks passed, not a guarantee of AI safety.
+- Execution errors must block CLI gates even with permissive thresholds.

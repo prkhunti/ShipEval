@@ -110,7 +110,7 @@ export default function RunDetailPage() {
       )}
 
       {/* Case results */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 className="text-base font-semibold text-slate-900">
           Case results
           <span className="ml-2 text-sm font-normal text-slate-400">({resultsTotal})</span>
@@ -135,7 +135,7 @@ export default function RunDetailPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-left">

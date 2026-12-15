@@ -1,5 +1,5 @@
 """
-Celery application entry-point for the SentinelEval worker.
+Celery application entry-point for the ShipEval worker.
 
 Start with:
     celery -A apps.worker.main worker --loglevel=info
@@ -10,7 +10,7 @@ from celery import Celery
 from apps.worker.config import settings
 from apps.worker.tasks import eval_run as _eval_run  # noqa: F401
 
-app = Celery("sentinel-worker")
+app = Celery("shipeval-worker")
 
 app.conf.update(
     broker_url=settings.redis_url,

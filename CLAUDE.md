@@ -4,7 +4,8 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 ## Project
 
-SentinelEval — AI assurance, red-teaming, and regression platform for LLM systems.
+ShipEval tests AI application behavior and gates releases, with a standalone
+Python SDK/CLI and an optional persisted evaluation platform.
 
 ## Stack
 
@@ -21,7 +22,7 @@ SentinelEval — AI assurance, red-teaming, and regression platform for LLM syst
 make dev          # start dev stack (bind mounts + hot reload)
 make up           # start prod-like stack
 make test         # run all tests inside Docker
-make test-unit    # unit tests only (no DB required)
+make test-unit    # host Python with the dev extra, no DB required
 make lint         # ruff check
 make typecheck    # mypy
 make format       # ruff format
@@ -47,10 +48,13 @@ tests/          unit/, integration/, eval/
 ## Key conventions
 
 - `pyproject.toml` is the single source of truth for deps and tool config.
-- No `requirements.txt`. Install extras: `pip install -e ".[api,worker,dev]"`.
+- No `requirements.txt`. Install extras: `pip install -e ".[api,worker,platform,dev]"`.
 - `T | None` union syntax throughout — never `Optional[T]`.
 - `packages/` public classes/functions use NumPy-format docstrings.
 - Structured logging with dot-notation event names and `extra={}`.
 - Compose files live in `infra/` — base `docker-compose.yaml` (prod) and overlay `docker-compose.dev.yaml` (dev).
 - Provider/model choices must be resolved by the server-owned allowlist. Never
   accept API keys or arbitrary provider URLs from request payloads.
+
+Standalone SDK development supports a host virtual environment with `.[sdk-dev]`.
+Keep platform services Docker-first. Welcome public contributions with tested examples.

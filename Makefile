@@ -5,8 +5,8 @@
 	test test-unit test-integration test-eval lint typecheck format check \
 	demo smoke provider-smoke qwen-up qwen-down qwen-smoke clean
 
-COMPOSE     := docker compose -f infra/docker-compose.yaml
-COMPOSE_DEV := docker compose -f infra/docker-compose.yaml \
+COMPOSE     := docker compose --env-file .env -f infra/docker-compose.yaml
+COMPOSE_DEV := docker compose --env-file .env -f infra/docker-compose.yaml \
                               -f infra/docker-compose.dev.yaml
 API = api
 WORKER = worker
@@ -16,7 +16,7 @@ WORKER = worker
 
 help: ## Show this help
 	@echo ""
-	@echo "SentinelEval — Docker-first workflow"
+	@echo "ShipEval — Docker-first workflow"
 	@echo ""
 	@grep -E '^[a-zA-Z0-9_.-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' | \
@@ -33,20 +33,20 @@ env: ## Copy .env.example to .env if missing
 
 # ── Lifecycle ─────────────────────────────────────────────────────────────────
 
-build: ## Build the production-style Docker images
+build: env ## Build the production-style Docker images
 	$(COMPOSE) build
 
 up: env ## Start the production-style local stack
-	$(COMPOSE) up -d
+	$(COMPOSE) up -d --wait
 
 up-build: env ## Rebuild images then start the production-style stack
-	$(COMPOSE) up -d --build
+	$(COMPOSE) up -d --build --wait
 
 down: ## Stop the production-style local stack
-	$(COMPOSE) down
+	$(COMPOSE) --profile test down
 
 down-v: ## Stop the production-style stack and remove volumes
-	$(COMPOSE) down -v
+	$(COMPOSE) --profile test down -v
 
 restart: down build up ## Rebuild and restart the production-style stack
 
@@ -54,13 +54,13 @@ dev-build: env ## Build the development Docker images
 	$(COMPOSE_DEV) build
 
 dev: env ## Start the development stack (alias for dev-up)
-	$(COMPOSE_DEV) up -d
+	$(COMPOSE_DEV) up -d --wait
 
 dev-up: env ## Start the development stack
-	$(COMPOSE_DEV) up -d
+	$(COMPOSE_DEV) up -d --wait
 
 dev-down: ## Stop the development stack
-	$(COMPOSE_DEV) down
+	$(COMPOSE_DEV) --profile test down
 
 dev-restart: dev-down dev-build dev-up ## Rebuild and restart the development stack
 
@@ -101,45 +101,41 @@ migrate: ## Run Alembic migrations through the migration job
 	$(COMPOSE) run --rm migrate
 
 migrate-new: ## Create a new Alembic migration (MSG=<message>)
-	$(COMPOSE) run --rm migrate alembic revision --autogenerate -m "$(MSG)"
+	$(COMPOSE) run --rm -v "$(CURDIR)/alembic:/app/alembic" migrate alembic revision --autogenerate -m "$(MSG)"
 
 db-shell: ## Open a psql shell in the running database container
-	$(COMPOSE) exec db psql -U $${POSTGRES_USER:-sentinel} $${POSTGRES_DB:-sentinel_eval}
+	$(COMPOSE) exec db sh -c 'psql -U "$$POSTGRES_USER" "$$POSTGRES_DB"'
 
 
 # ── Demo ──────────────────────────────────────────────────────────────────────
 
 demo: env ## Run the offline demo without services
-	$(COMPOSE) --profile test run --rm --no-deps test python scripts/demo.py
+	$(COMPOSE) --profile test run --rm --build --no-deps test python scripts/demo.py
 
 smoke: up-build ## Test API, queue, worker, model adapter, judges, and persistence offline
-	$(COMPOSE) --profile test run --rm --no-deps test python scripts/e2e_smoke.py
+	$(COMPOSE) --profile test run --rm --build --no-deps test python scripts/e2e_smoke.py
 
 provider-smoke: env ## Call one hosted provider (PROVIDER=... MODEL=...)
-	$(COMPOSE) --profile test build test
-	$(COMPOSE) --profile test run --rm --no-deps \
-		-e OPENAI_API_KEY -e ANTHROPIC_API_KEY \
-		test python scripts/provider_smoke.py \
+	$(COMPOSE) run --rm --build --no-deps worker python scripts/provider_smoke.py \
 		--provider "$(PROVIDER)" --model "$(MODEL)"
 
 qwen-up: env ## Start the full stack and pull the free local Qwen model
-	$(COMPOSE) --profile local-llm up -d --build ollama
+	$(COMPOSE) --profile local-llm up -d --build --wait ollama
 	$(COMPOSE) --profile local-llm run --rm --no-deps ollama-pull
-	$(COMPOSE) --profile local-llm up -d --build api worker dashboard
+	$(COMPOSE) --profile local-llm up -d --build --wait api worker dashboard
 
 qwen-down: ## Stop the Qwen stack while preserving model and database volumes
 	$(COMPOSE) --profile local-llm down
 
 qwen-smoke: qwen-up ## Test the complete pipeline against local Qwen
-	$(COMPOSE) --profile local-llm --profile test run --rm --no-deps \
-		test python scripts/e2e_smoke.py \
-		--provider ollama --model "$${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}"
+	$(COMPOSE) --profile local-llm --profile test run --rm --build --no-deps \
+		test sh -c 'python scripts/e2e_smoke.py --provider ollama --model "$$OLLAMA_MODEL"'
 
 
 # ── Quality ───────────────────────────────────────────────────────────────────
 
 ensure-test-deps: ## Start test dependencies and migrate the database
-	$(COMPOSE) up -d --wait db redis
+	$(COMPOSE) --profile test up -d --wait test-db
 	$(COMPOSE) --profile test run --no-deps --rm test alembic upgrade head
 
 test: env ## Run the full test suite inside Docker
@@ -147,10 +143,8 @@ test: env ## Run the full test suite inside Docker
 	$(MAKE) ensure-test-deps
 	$(COMPOSE) --profile test run --no-deps --rm test pytest tests/ -v --tb=short
 
-test-unit: env ## Run unit tests only inside Docker
-	$(COMPOSE) --profile test build test
-	$(MAKE) ensure-test-deps
-	$(COMPOSE) --profile test run --no-deps --rm test pytest tests/unit -v --tb=short
+test-unit: ## Run offline unit tests after installing the dev extra
+	python -m pytest tests/unit -v --tb=short
 
 test-integration: env ## Run integration tests only inside Docker
 	$(COMPOSE) --profile test build test
@@ -164,21 +158,21 @@ test-eval: env ## Run eval tests only inside Docker
 
 lint: env ## Run Ruff checks inside Docker
 	$(COMPOSE) --profile test build test
-	$(COMPOSE) --profile test run --rm test ruff check .
+	$(COMPOSE) --profile test run --rm --no-deps test ruff check .
 
 typecheck: env ## Run mypy inside Docker
 	$(COMPOSE) --profile test build test
-	$(COMPOSE) --profile test run --rm test mypy .
+	$(COMPOSE) --profile test run --rm --no-deps test mypy apps packages scripts tests alembic
 
 format: env ## Run Ruff formatting inside Docker
 	$(COMPOSE) --profile test build test
-	$(COMPOSE) --profile test run --rm test ruff format .
+	$(COMPOSE) --profile test run --rm --no-deps -v "$(CURDIR):/app" test ruff format apps/api apps/worker packages scripts tests alembic
 
 check: lint typecheck test ## Run lint, typecheck, and tests
 
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 
-clean: ## Remove containers, volumes, and locally built images
-	$(COMPOSE) down -v --rmi local
-	$(COMPOSE_DEV) down -v --rmi local
+clean: ## Remove local Python bytecode and caches
+	find apps packages tests scripts examples alembic -type d -name __pycache__ -prune -exec rm -rf {} +
+	find apps packages tests scripts examples alembic -name '*.pyc' -delete

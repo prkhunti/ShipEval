@@ -1,0 +1,13 @@
+name: ShipEval release gate
+description: Run trusted evaluation targets with an already installed ShipEval CLI
+inputs:
+  config:
+    description: Path to a reviewed evaluation configuration
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SHIPEVAL_CONFIG: ${{ inputs.config }}
+      run: shipeval run "$SHIPEVAL_CONFIG" --format json

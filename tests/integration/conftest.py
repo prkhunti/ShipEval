@@ -1,13 +1,21 @@
+from __future__ import annotations
+
 from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from apps.api.config import settings
 from apps.api.dependencies.db import Base, get_db
 from apps.api.main import app
+
+# These fixtures truncate every mapped table. Only use the disposable test service.
+_url = make_url(settings.database_url)
+if (_url.host, _url.database) != ("test-db", "shipeval_test"):
+    raise pytest.UsageError("Integration tests require the isolated test-db. Run make test.")
 
 engine_test = create_engine(settings.database_url, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine_test, autocommit=False, autoflush=False)

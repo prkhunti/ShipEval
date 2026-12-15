@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SentinelEval — offline demo
+ShipEval — offline demo
 ============================
 Runs three fully deterministic suites against a mock adapter.
 No API keys, no database, and no running services are required.
@@ -29,9 +29,9 @@ import sys
 import uuid
 from pathlib import Path
 
-if os.environ.get("SENTINEL_IN_DOCKER") != "1" and not Path("/.dockerenv").exists():
+if os.environ.get("SHIPEVAL_IN_DOCKER") != "1" and not Path("/.dockerenv").exists():
     sys.stderr.write(
-        "error: scripts/demo.py must be run inside the SentinelEval Docker stack.\n"
+        "error: scripts/demo.py must be run inside the ShipEval Docker stack.\n"
         "       Use `make demo` instead — host execution is not supported.\n"
     )
     sys.exit(1)
@@ -256,7 +256,7 @@ async def main() -> None:
     data_dir = Path(__file__).resolve().parent.parent / "data" / "sample_cases"
 
     print()
-    print(_c("  SentinelEval — Offline Demo", _BOLD))
+    print(_c("  ShipEval — Offline Demo", _BOLD))
     print(_c("  Three deterministic suites. No API keys required.", _DIM))
     print()
 

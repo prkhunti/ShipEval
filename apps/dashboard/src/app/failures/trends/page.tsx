@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { api, TrendPoint, pct, shortId, relativeTime } from '@/lib/api'
 import Badge from '@/components/badge'
 
-const SUITES = ['', 'groundedness', 'injection', 'schema_output', 'regression', 'refusal']
+const SUITES = ['', 'groundedness', 'injection', 'schema_output', 'regression', 'refusal', 'bias']
 const LIMITS = [10, 20, 50]
 
 // ── SVG sparkline ─────────────────────────────────────────────────────────────
@@ -176,7 +176,7 @@ export default function TrendsPage() {
 
       {/* Table */}
       {items.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-left">

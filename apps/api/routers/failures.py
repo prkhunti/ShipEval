@@ -201,7 +201,6 @@ def failure_summary(
                 )
             ).group_by(EvalCaseResult.suite)
         )
-        .tuples()
         .all()
     )
     total_by_suite = {str(suite_name): int(count) for suite_name, count in total_by_suite_rows}
@@ -214,7 +213,6 @@ def failure_summary(
                 .where(EvalCaseResult.verdict.in_(_FAILURE_VERDICTS))
             ).group_by(EvalCaseResult.suite)
         )
-        .tuples()
         .all()
     )
     fail_by_suite = {str(suite_name): int(count) for suite_name, count in fail_by_suite_rows}

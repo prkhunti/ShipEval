@@ -2,12 +2,12 @@
 # Refuse to run outside the project's Docker images.
 # Sourced by every entrypoint script in scripts/.
 
-if [ "${SENTINEL_IN_DOCKER:-}" != "1" ] && [ ! -f /.dockerenv ]; then
+if [ "${SHIPEVAL_IN_DOCKER:-}" != "1" ] && [ ! -f /.dockerenv ]; then
     script_name=$(basename "${0:-this script}")
     cat >&2 <<EOF
-error: $script_name must be run inside the SentinelEval Docker stack.
+error: $script_name must be run inside the ShipEval Docker stack.
 
-This project is Docker-only — host execution is not supported.
+The application stack runs in Docker. The standalone shipeval CLI also runs on the host.
 Use one of:
   make dev        # development stack with hot reload
   make up         # production-style stack

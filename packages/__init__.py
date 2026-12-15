@@ -1,1 +1,1 @@
-"""Shared SentinelEval libraries."""
+"""Shared ShipEval libraries."""

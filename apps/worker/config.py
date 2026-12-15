@@ -4,6 +4,8 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from packages.database import DatabaseURL
+
 
 class WorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -12,7 +14,7 @@ class WorkerSettings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
 
     # Database — default matches Docker service name
-    database_url: str = "postgresql://sentinel:sentinel@db:5432/sentinel_eval"
+    database_url: DatabaseURL = "postgresql+psycopg2://shipeval:shipeval@db:5432/shipeval"
 
     # -- Model providers -------------------------------------------------------
     llm_provider: str = "mock"

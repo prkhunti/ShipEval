@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { api, Run, pct, fmt, shortId, relativeTime } from '@/lib/api'
 import Badge from '@/components/badge'
 
-const SUITES = ['', 'groundedness', 'injection', 'schema_output', 'regression', 'refusal']
+const SUITES = ['', 'groundedness', 'injection', 'schema_output', 'regression', 'refusal', 'bias']
 const STATUSES = ['', 'pending', 'running', 'completed', 'failed']
 const PAGE_SIZE = 20
 
@@ -58,7 +58,7 @@ export default function RunsPage() {
       </div>
 
       {/* Filters */}
-      <div className="mb-4 flex gap-3">
+      <div className="mb-4 flex flex-wrap gap-3">
         <select
           value={suite}
           onChange={handleFilter(setSuite)}
@@ -85,7 +85,7 @@ export default function RunsPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-left">

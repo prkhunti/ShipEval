@@ -3,7 +3,7 @@ import Nav from '@/components/nav'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'SentinelEval',
+  title: 'ShipEval',
   description: 'LLM evaluation and red-teaming dashboard',
 }
 

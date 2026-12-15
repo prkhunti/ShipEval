@@ -35,3 +35,13 @@ jobs:
 
       - name: Build dashboard
         run: docker compose -f infra/docker-compose.yaml build dashboard
+
+      - name: Verify mock approvals and blocks through API, Redis, worker and PostgreSQL
+        run: |
+          make smoke
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:3000/runs -o /dev/null
+
+      - name: Stop the CI stack
+        if: always()
+        run: make down-v

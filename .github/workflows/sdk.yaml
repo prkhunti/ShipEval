@@ -1,0 +1,46 @@
+name: Standalone SDK
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install ".[sdk-dev]"
+      - run: python -m pytest --strict-config tests/unit/test_shipeval_sdk.py
+      - run: python -m ruff check packages/shipeval tests/unit/test_shipeval_sdk.py
+      - run: python -m mypy --follow-imports=silent packages/shipeval
+      - uses: ./.github/actions/run
+        with:
+          config: examples/quickstart/shipeval.yaml
+
+  package:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install build
+      - run: python -m build
+      - name: Verify a clean wheel installation outside the checkout
+        shell: bash
+        run: |
+          python -m venv .venv
+          BIN=.venv/bin
+          if [ "$RUNNER_OS" = "Windows" ]; then BIN=.venv/Scripts; fi
+          "$BIN/python" -m pip install dist/*.whl
+          "$BIN/python" scripts/wheel-smoke.py

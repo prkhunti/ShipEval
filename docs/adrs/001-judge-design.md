@@ -13,7 +13,7 @@ Using only rules would miss semantic defects.
 
 ## Decision
 
-SentinelEval supports four judge strategies behind one `BaseJudge` contract:
+ShipEval supports four judge strategies behind one `BaseJudge` contract:
 
 - deterministic rules for injection, refusal, schema output, and the first
   groundedness pass;

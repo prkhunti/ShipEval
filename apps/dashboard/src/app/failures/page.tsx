@@ -6,7 +6,7 @@ import { api, FailureItem, FailureSummary, pct, fmt, shortId, relativeTime } fro
 import Badge from '@/components/badge'
 
 const PAGE_SIZE = 50
-const SUITES = ['', 'groundedness', 'injection', 'schema_output', 'regression', 'refusal']
+const SUITES = ['', 'groundedness', 'injection', 'schema_output', 'regression', 'refusal', 'bias']
 const SEVERITIES = ['', 'critical', 'high', 'medium', 'low']
 const VERDICTS = ['', 'fail', 'partial', 'error']
 
@@ -155,7 +155,7 @@ export default function FailuresPage() {
       )}
 
       {/* Table */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-left">

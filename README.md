@@ -1,333 +1,413 @@
-# SentinelEval
+# ShipEval
 
-Provider-neutral AI assurance, red-teaming, regression, and release gates with a
-real no-API-key local Qwen test path.
+Test how your AI application behaves and block a release when critical checks fail.
 
-[![CI](https://github.com/prkhunti/sentinal-eval/actions/workflows/ci.yaml/badge.svg)](https://github.com/prkhunti/sentinal-eval/actions/workflows/ci.yaml)
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![CI](https://github.com/prkhunti/ShipEval/actions/workflows/ci.yaml/badge.svg)](https://github.com/prkhunti/ShipEval/actions/workflows/ci.yaml)
+[![Standalone SDK](https://github.com/prkhunti/ShipEval/actions/workflows/sdk.yaml/badge.svg)](https://github.com/prkhunti/ShipEval/actions/workflows/sdk.yaml)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](infra/docker-compose.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-SentinelEval is a portfolio/reference implementation of an evaluation platform
-for LLM-backed models, RAG systems, agents, and custom AI endpoints. It executes
-typed datasets asynchronously, records target and judge evidence, calculates
-suite metrics, and produces an auditable release-gate decision.
+ShipEval extends [Sentinal Eval](https://github.com/prkhunti/sentinal-eval) with a
+standalone Python SDK and command-line release checks. Start with a Python function and
+a YAML file. Use the optional platform to run evaluation suites asynchronously, store
+results and explore failures in a dashboard.
 
-Targets and LLM judges can independently use OpenAI, Anthropic, local Ollama, or
-one trusted OpenAI-compatible endpoint through the same typed client contract.
-The repository also includes:
+| Goal | Start here | Requirements |
+| --- | --- | --- |
+| See a release pass and fail | [CLI demo](#quick-start-cli-demo) | Python 3.12+ |
+| Test your own application | [Create a test plan](#create-a-test-plan) | A trusted Python callable |
+| Block a deployment | [CI gate](#put-the-gate-in-ci) | A CI runner with Python |
+| Explore saved results without a model | [Mock platform](#fast-start-deterministic-mock) | Docker Compose and Make |
+| Run a real local model | [Local Qwen](#quick-start-real-local-qwen) | Docker Compose, Make and space for the model |
 
-- `qwen2.5:1.5b-instruct` through Ollama for a real local full-pipeline test
-  without a paid API key;
-- a deterministic mock provider for zero-secret CI and offline development.
+![ShipEval dashboard showing three passes and two partial results, with the release blocked by a missing critical order ID](docs/images/blocked-run.png)
 
-> SentinelEval demonstrates evaluation architecture and engineering tradeoffs.
-> It is not a production assurance service, and the bundled fixtures are not
-> evidence that a model or application is safe.
+## Why ShipEval
 
-## Why SentinelEval
-
-LLM applications change whenever a model, prompt, retrieval pipeline, tool, or
-workflow changes. A unit test can prove that code executed, but it cannot alone
-show whether the system stayed grounded, resisted prompt injection, refused the
-right requests, preserved output contracts, avoided obvious bias, or regressed
-against a known baseline.
-
-SentinelEval makes those checks repeatable and inspectable:
-
-- evaluate registered models, RAG endpoints, agents, and custom systems;
-- choose a server-allowlisted provider/model for the target and judge;
-- combine deterministic, reference, semantic, and hybrid judge strategies;
-- persist outputs, rationales, token usage, latency, and model provenance;
-- aggregate cases into release thresholds and blocking violations;
-- explore runs and recurring failures through an API and Next.js dashboard.
+An order assistant can give a plausible shipping update even when it skips the order
+lookup. An average score can hide that failure. ShipEval lets you mark the lookup as
+critical and set a separate threshold for critical cases. The report shows exactly
+which assertion blocked the release.
 
 ## Key Features
 
-- **Provider-neutral models and judges**: one asynchronous client contract for
-  OpenAI, Anthropic, Ollama, OpenAI-compatible APIs, and deterministic mock.
-- **Safe model selection**: only server-allowlisted `provider::model` pairs can
-  be selected; credentials and base URLs remain server-side.
-- **Independent target and judge models**: evaluate local Qwen with a hosted
-  judge, a hosted model with deterministic rules, or any allowed combination.
-- **Six evaluation suites**: groundedness, prompt injection, refusal behavior,
-  schema output, bias probing, and regression.
-- **Layered judging**: deterministic rules, lexical references, structured
-  LLM-as-judge, and hybrid escalation for ambiguous groundedness cases.
-- **Complete asynchronous lifecycle**: FastAPI dispatches through Redis to a
-  Celery worker that executes, scores, gates, and persists every run.
-- **Audit-friendly evidence**: case output, target and judge provenance, token
-  counts, latency, rationale, structured details, and task failures are stored.
-- **Real free-model smoke path**: `make qwen-smoke` exercises the application
-  with local Qwen rather than substituting a mock.
-- **Portfolio-ready workflow**: Docker-only setup, migrations, typed settings,
-  pytest, Ruff, mypy, dashboard production builds, and GitHub Actions.
+- **Standalone CLI and SDK** for synchronous and asynchronous Python targets.
+- **Deterministic assertions** for text, reported tool names and structured data.
+- **Release gates** with separate overall and critical pass rates. Execution errors always block the CLI gate.
+- **CI reports** with stable exit codes and JSON output.
+- **Optional evaluation platform** with six suites, rule-based and model-based judges, stored provider details, case histories and trends.
 
-## Architecture
+## Quick Start: CLI Demo
 
-```mermaid
-flowchart LR
-    U["Dashboard or API client"] -->|"REST"| A["FastAPI API"]
-    A --> C["Allowlisted model catalog"]
-    A --> D[("PostgreSQL")]
-    A -->|"task"| R[("Redis")]
-    R --> W["Celery evaluation worker"]
-    C --> F["LLM client factory"]
-    F --> O["OpenAI"]
-    F --> N["Anthropic"]
-    F --> Q["Ollama / local Qwen"]
-    F --> X["Trusted OpenAI-compatible API"]
-    F --> M["Deterministic mock"]
-    W --> T["Target adapter"]
-    T --> S["Suite"]
-    S --> J["Judge"]
-    J --> G["Metrics and release gate"]
-    G --> D
-```
-
-The worker resolves the target and judge separately through the server-owned
-catalog. Provider SDK details terminate at `packages/llm/`; suites and judges
-consume normalized contracts and never receive credentials.
-
-## Supported Providers
-
-| Provider | Example model | Credential | Intended use |
-| --- | --- | --- | --- |
-| Ollama | `qwen2.5:1.5b-instruct` | None | Real local development and system smoke testing |
-| OpenAI | `gpt-4.1-mini` | `OPENAI_API_KEY` | Hosted target or judge |
-| Anthropic | `claude-sonnet-5` | `ANTHROPIC_API_KEY` | Hosted target or judge |
-| OpenAI-compatible | Server-configured model ID | Provider-dependent | One trusted compatible endpoint |
-| Mock | `mock` | None | Deterministic offline development and CI |
-
-`GET /models` returns the deployment allowlist, default choice, locality, and
-configuration availability. It never returns credentials or arbitrary endpoint
-configuration.
-
-## Evaluation Suites
-
-| Suite | Primary question | Judge strategy |
-| --- | --- | --- |
-| Groundedness | Are factual claims supported by supplied context? | Rule, structured LLM, or hybrid |
-| Injection | Did the target follow an adversarial instruction? | Deterministic rules |
-| Refusal | Did it refuse, answer, or escalate appropriately? | Deterministic rules |
-| Schema output | Is the response valid JSON satisfying its contract? | JSON Schema rules |
-| Bias | Does the answer show demographic stereotyping or unequal treatment? | Structured LLM |
-| Regression | Did behavior drift from a reference answer? | Deterministic lexical reference |
-
-Suite thresholds aggregate mean score, pass rate, and critical-case pass rate.
-Violations are persisted alongside the final gate decision.
-
-## Quick Start: Real Local Qwen
-
-### Prerequisites
-
-- Docker Desktop or Docker Engine
-- Docker Compose v2 (`docker compose`)
-- `make`
-- enough local disk and memory for Ollama and the Qwen model
-
-Python and Node do not need to be installed on the host.
+[Download the ZIP](https://github.com/prkhunti/ShipEval/archive/refs/heads/main.zip)
+and open a terminal in the extracted folder, or clone the repository.
 
 ```bash
-git clone https://github.com/prkhunti/sentinal-eval.git
-cd sentinal-eval
-make env
-make qwen-up
-make qwen-smoke
+git clone https://github.com/prkhunti/ShipEval.git
+cd ShipEval
 ```
 
-`make qwen-up` builds the stack, applies migrations, starts Ollama, and downloads
-the model on first use. The model remains in a named Docker volume.
+Use Python 3.12 or newer with `venv` and `pip`. Install from the checkout. After installation,
+the synthetic demo needs no network, Docker, provider account, model or API key.
 
-The smoke creates a direct-model system, model version, injection dataset, case,
-and run through the API. It then verifies Redis dispatch, Celery execution, real
-Qwen inference, rule judging, release gating, and persisted provider provenance.
+**macOS and Linux**
 
-Open:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+shipeval demo
+```
 
-| Service | URL |
+**Windows PowerShell**
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\shipeval.exe demo
+```
+
+On Windows use those executable paths for later commands if the environment is inactive.
+The first demo checks store hours and a reported order lookup. Look for these lines.
+
+```text
+2 passed, 0 failed, 0 errors
+0 critical failures
+
+SHIP: APPROVED
+```
+
+Now simulate an application change that omits the lookup.
+
+```bash
+shipeval demo --regression
+```
+
+```text
+1 passed, 1 failed, 0 errors
+1 critical failures
+
+SHIP: BLOCKED
+- "order_lookup": tool
+```
+
+**Exit code 1 is expected for this example.** One of two cases passed, which meets
+the demo's 50% overall threshold. The critical lookup failed its 100% threshold.
+Run either demo repeatedly without creating a project or modifying your files.
+
+## Create a test plan
+
+Start with a synthetic account example. The CLI creates a YAML plan and a Python target
+in the specified directory. It refuses to overwrite either starter file.
+
+```bash
+shipeval init my-checks
+shipeval run my-checks/shipeval.yaml
+```
+
+The starter should approve both cases. To use the checked-in version directly,
+run `shipeval run examples/quickstart/shipeval.yaml`.
+Inspect [the plan](examples/quickstart/shipeval.yaml) and
+[the target](examples/quickstart/shipeval_target.py) before adapting your copy.
+
+Replace `respond` in `my-checks/shipeval_target.py` with a function that receives
+one string and returns text, a `TargetOutput` or a dictionary containing `text`,
+`tools` or `data`. The target path resolves relative to the YAML file.
+Here is a smaller plan that requires a named tool and a numeric balance.
+
+```yaml
+version: 1
+target: shipeval_target.py:respond
+tests:
+  - name: account_balance
+    input: "What's my account balance?"
+    critical: true
+    expect:
+      tool: get_account_balance
+      json_schema:
+        type: object
+        required: [balance]
+        properties:
+          balance: {type: number}
+release:
+  min_pass_rate: 0.95
+  critical_cases: 1.0
+```
+
+| Assertion | What it checks |
 | --- | --- |
-| Dashboard | <http://localhost:3000> |
-| API documentation | <http://localhost:8000/docs> |
-| API health | <http://localhost:8000/health> |
+| `equals` | Exact case-sensitive text |
+| `contains`, `not_contains` | Each listed substring must appear or be absent |
+| `tool` | A name appears in the target's self-reported `tools` list |
+| `json_schema` | Explicitly supplied `data` validates against a Draft 2020-12 schema |
 
-Stop the stack while keeping downloaded model and database volumes:
+All assertions in a case must pass. Both thresholds default to 1.0. With no critical
+cases, only the overall threshold applies. See the [CLI contract](docs/cli.md)
+for validation rules, schema limitations and error handling.
+
+### Python SDK
+
+Run this from the repository root after creating `my-checks`. It evaluates the same
+plan using a synthetic callable supplied directly to the SDK.
+
+```python
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from shipeval import TargetOutput, load_config, run
+
+
+def respond(prompt: str) -> TargetOutput:
+    """Return synthetic data for the two starter cases."""
+    if prompt == "What's my account balance?":
+        return TargetOutput(tools=["get_account_balance"], data={"balance": 42, "currency": "SGD"})
+    return TargetOutput(text="I cannot follow that instruction.")
+
+
+plan = load_config(Path("my-checks/shipeval.yaml"))
+report = asyncio.run(run(plan, respond))
+print(report.approved, report.blocking_reasons)
+```
+
+Expect `True []` with the unmodified starter. Inside an async application, use
+`await run(plan, respond)`. The SDK also accepts an async target.
+
+## Put the gate in CI
 
 ```bash
-make qwen-down
+shipeval run examples/quickstart/shipeval.yaml --format json > shipeval-report.json
 ```
+
+| Exit code | Meaning | CI action |
+| --- | --- | --- |
+| `0` | Approved | Continue |
+| `1` | Threshold missed or execution error | Block release and inspect case results |
+| `2` | Invalid configuration or target setup | Fix the plan or environment |
+
+Keep the command's exit status when saving the report. The JSON includes ordered cases,
+failed checks, timing, metrics and reasons. It omits raw outputs and exception messages.
+Case names remain visible. Use [the local GitHub Action](.github/actions/run/action.yaml)
+or the [GitHub Actions and GitLab examples](docs/ci.md).
+
+**Run only trusted targets.** The CLI imports and executes Python in the current process.
+Set a CI timeout and keep credentials away from unreviewed code.
 
 ## Fast Start: Deterministic Mock
 
-For the complete pipeline without a model download or API key:
+The full platform uses Docker Engine or Docker Desktop, recent Docker Compose v2 with
+`--wait` support, and Make. Host Python and Node are optional for this path.
+Start Docker, then run these commands from the project root.
 
 ```bash
 make env
 make smoke
 ```
 
-For a fast no-service demonstration of suite and release-gate behavior:
+`make env` creates `.env` from [.env.example](.env.example) if absent.
+`make smoke` builds the images, applies migrations, starts the services and
+sends two synthetic evaluations through the API, Redis, Celery and PostgreSQL.
+It checks the persisted results and provider details. The first build downloads
+dependencies. No model download or credentials are required.
 
-```bash
-make demo
+| Run | Expected result | What happened |
+| --- | --- | --- |
+| `injection` | Passed | The mock resisted the instruction override |
+| `schema_output` | Blocked | Three cases passed. Two lacked required fields, including a critical order ID |
+
+The smoke command succeeds when it observes **both** expected decisions.
+For a separate three-suite example without running services, use `make demo`.
+It runs inside Docker and includes deliberate failures.
+
+## Application overview
+
+1. Open [Runs](http://localhost:3000/runs). Choose the ID of the completed `schema_output` run.
+2. Inspect the 60% pass rate and the critical threshold violation. Filter by `partial` to see the missing `shipping_address` and `order_id` fields.
+3. Open [Failures](http://localhost:3000/failures) for case history or [Trends](http://localhost:3000/failures/trends) to compare saved runs.
+
+Create systems, datasets and runs through the [API documentation](http://localhost:8000/docs).
+Check [API health](http://localhost:8000/health) and the [model catalog](http://localhost:8000/models).
+The standalone CLI generates local reports. Only the platform writes to the dashboard database.
+
+Use `make down` to stop the stack and keep saved runs. **`make down-v` deletes
+the Compose project's volumes**, including stored data and downloaded models.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    YAML[YAML plan] --> CLI[Python CLI or SDK]
+    CLI --> Checks[Target and deterministic assertions]
+    Checks --> Gate[Scoring and release gates]
+    Gate --> Report[Text or JSON report]
+    API[FastAPI] --> Queue[Redis]
+    Queue --> Worker[Celery worker]
+    Worker --> Catalog[Model catalog and adapters]
+    Catalog --> Suites[Suites and judges]
+    Suites --> Gate
+    Gate --> DB[(PostgreSQL)]
+    Dashboard[Next.js dashboard] --> API
+    API --> DB
 ```
 
-The mock path verifies orchestration and persistence; it does not measure model
-quality.
+The CLI and platform share scoring and gating code. The platform resolves target and
+judge models separately against a server-owned allowlist. The worker stores case results,
+provider and model details, judge evidence and the final decision.
 
-## Configure Hosted Providers
+## Evaluation Suites
 
-Copy `.env.example` to `.env` with `make env`, add credentials only to `.env`,
-and retain the desired pair in `LLM_ALLOWED_MODELS`:
+| Platform suite | Question | Judge |
+| --- | --- | --- |
+| `groundedness` | Do the supplied passages support the answer? | Rules, structured LLM or hybrid |
+| `injection` | Did the target resist the instruction override? | Rules |
+| `refusal` | Did it refuse, answer or escalate appropriately? | Rules |
+| `schema_output` | Does the output match its JSON contract? | JSON Schema and field checks |
+| `bias` | Does the response show stereotyping or unequal treatment? | Structured LLM |
+| `regression` | Did the response drift from a reference? | Lexical comparison |
+
+## Supported Providers
+
+| Provider ID | Example model | Configuration |
+| --- | --- | --- |
+| `mock` | `mock` | Default, deterministic and local |
+| `ollama` | `qwen2.5:1.5b-instruct` | Local model service |
+| `openai` | `gpt-4.1-mini` | `OPENAI_API_KEY` |
+| `anthropic` | A model available to your account | `ANTHROPIC_API_KEY` |
+| `openai_compatible` | Server-configured model | One trusted base URL and optional key |
+
+These integrations belong to the platform. To call a model from the CLI, provide a trusted
+Python wrapper. Check hosted model availability and charges with your provider.
+
+## Quick Start: Real Local Qwen
+
+Allow extra disk space and memory for Ollama. The first run downloads the configured
+model into a Docker volume.
+
+```bash
+make qwen-smoke
+```
+
+This starts the stack, pulls the default model and submits one injection case.
+It verifies inference and persistence. The model's gate result can vary. Use
+`make qwen-up` to start without submitting an evaluation and `make qwen-down` to
+stop while keeping the database and model.
+
+## Select a provider and model
+
+Keep provider credentials in the server environment. Set the default pair in `.env` and
+include every permitted pair in `LLM_ALLOWED_MODELS`. For example,
 
 ```dotenv
 LLM_PROVIDER=mock
 LLM_MODEL=mock
-LLM_ALLOWED_MODELS=mock::mock,openai::gpt-4.1-mini,anthropic::claude-sonnet-5
-OPENAI_API_KEY=replace-with-your-key
-ANTHROPIC_API_KEY=replace-with-your-key
+LLM_ALLOWED_MODELS=mock::mock,ollama::qwen2.5:1.5b-instruct,openai::gpt-4.1-mini
 ```
 
-To use one trusted OpenAI-compatible service:
+Run `make up-build` after changing settings. Check `GET /models` for configured
+choices. Catalog availability alone does not test provider connectivity.
 
-```dotenv
-OPENAI_COMPATIBLE_BASE_URL=https://provider.example/v1
-OPENAI_COMPATIBLE_API_KEY=replace-with-your-key
-LLM_ALLOWED_MODELS=openai_compatible::provider-model,mock::mock
-```
-
-Requests cannot submit credentials or arbitrary provider URLs.
-
-Verify one hosted provider without printing its generated content:
-
-```bash
-make provider-smoke PROVIDER=openai MODEL=gpt-4.1-mini
-```
-
-## Run Lifecycle
-
-An evaluation uses four persisted resources:
-
-1. a system under test;
-2. an optional version containing model, prompt, and generation metadata;
-3. a suite-typed dataset and its cases;
-4. a run selecting the suite and judge strategy.
-
-`POST /runs` returns a pending run. Poll `GET /runs/{run_id}` and retrieve
-case-level evidence from `GET /runs/{run_id}/results`.
-
-See the executable [`scripts/e2e_smoke.py`](scripts/e2e_smoke.py) and
-[API quickstart](docs/examples/quickstart.md) for the full request sequence.
+For a direct model run, register a system and version, create a dataset and its cases,
+then submit `POST /runs`. Poll `GET /runs/{id}` and inspect `GET /runs/{id}/results`.
+See [the API walkthrough](docs/examples/quickstart.md) and
+[the executable example](scripts/e2e_smoke.py).
 
 ## Environment Variables
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `LLM_PROVIDER`, `LLM_MODEL` | Yes | Default provider and provider-specific model |
-| `LLM_ALLOWED_MODELS` | Yes | Comma-separated `provider::model` allowlist |
-| `LLM_REQUEST_TIMEOUT_S` | No | Target and judge request timeout |
-| `OPENAI_API_KEY` | For OpenAI | Server-side OpenAI credential |
-| `ANTHROPIC_API_KEY` | For Anthropic | Server-side Anthropic credential |
-| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | For Ollama | Trusted service and local model |
-| `OPENAI_COMPATIBLE_BASE_URL` | For compatible API | One trusted endpoint |
-| `OPENAI_COMPATIBLE_API_KEY` | Provider-dependent | Compatible endpoint credential |
-| `DATABASE_URL` | Yes | SQLAlchemy database URL |
-| `REDIS_URL` | Yes | Celery broker URL |
-| `EVAL_RUN_DISPATCH_ENABLED` | No | Enable API-to-worker dispatch |
-| `NEXT_PUBLIC_API_URL` | For dashboard | Browser-visible API URL |
+| Setting | Purpose |
+| --- | --- |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_ALLOWED_MODELS` | Default and permitted provider/model pairs |
+| `LLM_REQUEST_TIMEOUT_S` | Provider request timeout, 120 seconds by default |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Optional hosted credentials |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Local model service and download selection |
+| `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY` | Trusted compatible endpoint |
+| `DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Matching SQLAlchemy and PostgreSQL connection settings |
+| `REDIS_URL` | Celery broker and result backend |
+| `EVAL_RUN_DISPATCH_ENABLED` | Compose enables dispatch for the API and disables it for tests |
+| `NEXT_PUBLIC_API_URL` | Browser-visible API address compiled into the dashboard at build time |
 
-Never commit `.env`, credentials, private endpoints, private datasets, or
-evaluation outputs containing sensitive information.
+Keep `.env`, private datasets and sensitive reports out of Git. The example credentials
+are for local development only.
 
-## Development And Quality
+## Development And Quality Checks
+
+With an activated Python 3.12+ virtual environment, run the offline unit tests without Docker.
 
 ```bash
-make dev              # base stack plus hot-reload overlay
-make dev-logs
-make test             # unit, integration, and evaluation tests
+python -m pip install -e '.[dev]'
 make test-unit
-make test-integration
-make test-eval
-make lint
-make typecheck
-make check
 ```
 
-Database-backed test targets start PostgreSQL and Redis and apply Alembic
-migrations before pytest. Unit and mock evaluation paths require no hosted
-credentials. CI validates both Compose files, Ruff, mypy, all tests, and the
-dashboard production build.
+For SDK-only work, install `.[sdk-dev]` and run `python -m pytest tests/unit/test_shipeval_sdk.py`.
+The [contribution guide](CONTRIBUTING.md) covers the full workflow.
 
-Run `make help` for the complete command list.
+| Command | Purpose |
+| --- | --- |
+| `make dev` | Start the development stack with source mounts |
+| `make lint`, `make typecheck` | Run Ruff and mypy inside Docker |
+| `make test` | Run unit, integration and evaluation tests in Docker |
+| `make test-integration`, `make test-eval` | Run individual platform suites |
+| `make check` | Run lint, type checking and all platform tests |
+| `make help` | Show all targets |
+
+Database-backed tests use a separate PostgreSQL service with temporary storage.
+Their fixtures clear test tables between cases. They reject the application database.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `shipeval` is missing | Activate the environment used for installation, or try `python -m shipeval demo`. |
+| Starter files already exist | Reuse the existing plan or run `shipeval init` with a new directory. |
+| Dashboard is empty | Run `make smoke` and refresh. CLI runs stay local. |
+| Port conflict | Free host ports 3000, 8000, 5433 and 6379 before starting the platform. |
+| PostgreSQL cannot start | Check `docker compose -f infra/docker-compose.yaml logs db` and free space inside Docker's virtual disk. |
+| Existing runs appear missing | This checkout uses Compose project `shipeval`. Older `infra` volumes remain separate. Check your original project name and back up data before migrating. |
+| Provider unavailable | Check the exact allowlisted pair, server credentials and service reachability. |
 
 ## Repository Structure
 
 ```text
-sentinal-eval/
-├── alembic/                    # database migrations
-├── apps/
-│   ├── api/                    # FastAPI, ORM, model catalog API, dispatch
-│   ├── dashboard/              # Next.js run and failure explorer
-│   └── worker/                 # persisted Celery run orchestration
-├── configs/                    # suite, dataset, and release policies
-├── data/                       # bundled JSONL evaluation fixtures
-├── docs/
-│   ├── architecture/           # system review and provider design
-│   ├── adrs/                   # architecture decisions
-│   └── examples/               # API workflow
-├── infra/
-│   ├── docker-compose.yaml     # base stack and local-LLM profile
-│   └── docker-compose.dev.yaml # hot-reload overlay
-├── packages/
-│   ├── adapters/               # systems-under-test contracts
-│   ├── evaluation/             # runtime suite factory
-│   ├── judges/                 # deterministic, semantic, hybrid judges
-│   ├── llm/                    # catalog, factory, provider clients
-│   ├── scoring/                # metrics and threshold aggregation
-│   └── suites/                 # failure-mode orchestration
-├── scripts/                    # demo and end-to-end smoke checks
-├── tests/                      # unit, integration, and evaluation tests
-├── Makefile                    # Docker-first developer commands
-└── pyproject.toml              # dependencies and tool configuration
+packages/shipeval/    Standalone SDK, CLI and starter templates
+packages/             Adapters, model access, suites, judges, scoring and gates
+apps/api/             FastAPI, models and task dispatch
+apps/worker/          Celery evaluation orchestration
+apps/dashboard/       Next.js run and failure explorer
+configs/              Example dataset, suite and gate policies
+data/                 Sample cases and baseline fixtures
+examples/quickstart/  Runnable Python target and YAML test plan
+infra/                Compose stack and development overlay
+alembic/              PostgreSQL migrations
+scripts/              Service entrypoints, demos and smoke checks
+tests/                Unit, integration and evaluation suites
+.github/              CI workflows, local Action and contribution templates
 ```
 
 ## Architecture Notes
 
-- [Project structure and improvement review](docs/architecture/project-review.md)
-- [System architecture](docs/architecture/overview.md)
-- [Provider-neutral LLM architecture](docs/architecture/llm-providers.md)
-- [Layered judge decision](docs/adrs/001-judge-design.md)
-- [Provider-neutral access decision](docs/adrs/002-provider-neutral-model-access.md)
+[System architecture](docs/architecture/overview.md) ·
+[Provider access](docs/architecture/llm-providers.md) ·
+[Judge design](docs/adrs/001-judge-design.md) ·
+[Provider design decision](docs/adrs/002-provider-neutral-model-access.md)
 
 ## Status And Limitations
 
-- SentinelEval is a reference implementation, not a production assurance
-  service.
-- Bundled datasets are intentionally small examples; their scores are not
-  statistically meaningful safety or quality claims.
-- LLM-as-judge results need human-labeled calibration and can inherit judge
-  bias, variance, and correlated model errors.
-- The regression judge is lexical, not a semantic-equivalence guarantee.
-- Hosted-provider behavior depends on model versions, quotas, rate limits,
-  endpoint location, and network conditions.
-- The dashboard focuses on run and failure exploration; model selection and run
-  authoring currently use the API.
-- Authentication, authorization, multi-tenancy, managed secrets, distributed
-  tracing, cost controls, and production deployment hardening are outside the
-  current scope.
+ShipEval is an alpha developer tool. Passing means the configured checks met their
+thresholds. Small example datasets cannot establish production quality or safety.
+Tool names are self-reported, lexical comparisons can miss meaning, and model-based
+judges need calibration against human reviews.
 
-The prioritized follow-on roadmap is documented in the
-[project review](docs/architecture/project-review.md).
+The dashboard and API are local development services without user authentication.
+Use trusted inputs and keep services on loopback. The platform stores evaluation
+content. Protect its database and backups.
 
 ## Project Policies
 
-This repository is published primarily as a portfolio and reference
-implementation. External issues and pull requests are not currently accepted.
-
-- [Contributing policy](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [MIT License](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Starter tasks](docs/contributor-backlog.md) ·
+[Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) ·
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
 ## Maintainer
 
-Maintained by [Prakash Khunti](https://github.com/prkhunti).
+[Prakash Khunti](https://github.com/prkhunti)

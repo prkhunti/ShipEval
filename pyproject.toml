@@ -1,25 +1,37 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=80", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sentinel-eval"
+name = "shipeval"
 version = "0.1.0"
-description = "AI assurance, red-teaming, and regression platform for LLM systems"
+description = "Test AI application behavior and block releases that fail your checks"
 requires-python = ">=3.12"
+readme = "packages/shipeval/README.md"
+license = "MIT"
 dependencies = [
-    # Core shared across api + worker
-    "pydantic>=2.7",
+    "pydantic>=2.7,<3",
+    "jsonschema>=4.22,<5",
+    "referencing>=0.35,<1",
+    "PyYAML>=6,<7",
+]
+
+[project.urls]
+Homepage = "https://github.com/prkhunti/ShipEval"
+Issues = "https://github.com/prkhunti/ShipEval/issues"
+
+[project.scripts]
+shipeval = "shipeval.cli:main"
+
+[project.optional-dependencies]
+platform = [
     "pydantic-settings>=2.3",
     "sqlalchemy>=2.0",
     "alembic>=1.13",
     "psycopg2-binary>=2.9",
     "python-dotenv>=1.0",
-    # JSON Schema validation for schema_output suite
-    "jsonschema>=4.22",
 ]
-
-[project.optional-dependencies]
+sdk-dev = ["pytest>=8.2", "pytest-asyncio>=0.24", "ruff>=0.4", "mypy>=1.10"]
 api = [
     "celery[redis]>=5.4",
     "fastapi>=0.111",
@@ -35,7 +47,7 @@ worker = [
 ]
 dev = [
     "pytest>=8.2",
-    "pytest-asyncio>=0.23",
+    "pytest-asyncio>=0.24",
     "pytest-cov>=5.0",
     "ruff>=0.4",
     "mypy>=1.10",
@@ -43,9 +55,17 @@ dev = [
     "respx>=0.21",
 ]
 
+[tool.setuptools.package-data]
+shipeval = ["templates/*.txt", "README.md"]
+
+[tool.setuptools.package-dir]
+shipeval = "packages/shipeval"
+
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["apps*", "packages*"]
+where = [".", "packages"]
+include = ["apps*", "packages*", "shipeval*"]
+exclude = ["packages.shipeval*"]
+namespaces = false
 
 [tool.ruff]
 line-length = 100
@@ -55,10 +75,12 @@ target-version = "py312"
 select = ["E", "F", "I", "UP"]
 
 [tool.mypy]
+exclude = ["^build/", "^dist/"]
 python_version = "3.12"
 strict = false
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]

@@ -1,3 +1,5 @@
+name: shipeval
+
 services:
 
   # ── Schema migrations ────────────────────────────────────────────────────────
@@ -14,7 +16,7 @@ services:
       db:
         condition: service_healthy
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: "no"
 
   # ── API ──────────────────────────────────────────────────────────────────────
@@ -23,9 +25,8 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
       target: prod
-    container_name: sentinel_api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file: ../.env
     environment:
       PYTHONPATH: /app
@@ -40,7 +41,7 @@ services:
     volumes:
       - ../data:/app/data
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -55,7 +56,6 @@ services:
       context: ..
       dockerfile: apps/worker/Dockerfile
       target: prod
-    container_name: sentinel_worker
     env_file: ../.env
     environment:
       PYTHONPATH: /app
@@ -69,7 +69,7 @@ services:
     volumes:
       - ../data:/app/data
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: unless-stopped
 
   # ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -77,18 +77,22 @@ services:
     build:
       context: ..
       dockerfile: apps/dashboard/Dockerfile
-    container_name: sentinel_dashboard
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
-      - "3000:3000"
-    env_file: ../.env
+      - "127.0.0.1:3000:3000"
     environment:
-      # Browser-side: must be reachable from the user's machine, not the Docker network
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      HOSTNAME: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/runs').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
     depends_on:
       api:
         condition: service_healthy
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: unless-stopped
 
   # ── Test runner ───────────────────────────────────────────────────────────────
@@ -99,54 +103,67 @@ services:
       context: ..
       dockerfile: apps/api/Dockerfile
       target: dev
-    env_file: ../.env
     environment:
       PYTHONPATH: /app
-      SENTINEL_API_URL: http://api:8000
+      DATABASE_URL: postgresql+psycopg2://shipeval_test:test-only@test-db:5432/shipeval_test
+      SHIPEVAL_API_URL: http://api:8000
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
+      EVAL_RUN_DISPATCH_ENABLED: "false"
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
+      test-db:
         condition: service_healthy
     networks:
-      - sentinel_net
-    profiles:
-      - test
+      - shipeval_net
+    profiles: [test]
+
+  test-db:
+    image: postgres:16-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_USER: shipeval_test
+      POSTGRES_PASSWORD: test-only
+      POSTGRES_DB: shipeval_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shipeval_test", "-d", "shipeval_test"]
+      interval: 2s
+      retries: 20
+    networks:
+      - shipeval_net
 
   # ── PostgreSQL ────────────────────────────────────────────────────────────────
   db:
     image: postgres:16-alpine
-    container_name: sentinel_db
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel}
-      POSTGRES_DB: ${POSTGRES_DB:-sentinel_eval}
+      POSTGRES_USER: ${POSTGRES_USER:-shipeval}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shipeval}
+      POSTGRES_DB: ${POSTGRES_DB:-shipeval}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shipeval}"]
       interval: 5s
       timeout: 5s
       retries: 5
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: unless-stopped
 
   # ── Redis ─────────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
-    container_name: sentinel_redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: unless-stopped
 
   # -- Free local model --------------------------------------------------------
@@ -159,7 +176,7 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     networks:
-      - sentinel_net
+      - shipeval_net
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 5s
@@ -180,7 +197,7 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     networks:
-      - sentinel_net
+      - shipeval_net
     restart: "no"
 
 volumes:
@@ -188,5 +205,5 @@ volumes:
   ollama_data:
 
 networks:
-  sentinel_net:
+  shipeval_net:
     driver: bridge

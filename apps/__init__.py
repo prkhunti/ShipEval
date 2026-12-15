@@ -1,1 +1,1 @@
-"""Deployable SentinelEval services."""
+"""Deployable ShipEval services."""

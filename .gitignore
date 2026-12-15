@@ -70,3 +70,9 @@ migrations/versions/
 # Distribution
 *.tar.gz
 *.zip
+
+# Local test output
+tmp/
+output/
+.playwright-cli/
+shipeval-report*.json

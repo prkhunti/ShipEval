@@ -1,6 +1,6 @@
 # Provider-Neutral LLM Access
 
-SentinelEval uses one asynchronous contract for models under test and
+ShipEval uses one asynchronous contract for models under test and
 LLM-as-judge models:
 
 ```python

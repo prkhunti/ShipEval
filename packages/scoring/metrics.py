@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import statistics
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from packages.adapters.base import AdapterResponse
-from packages.datasets.models import Case
-from packages.judges.base import JudgeResult
+if TYPE_CHECKING:
+    from packages.adapters.base import AdapterResponse
+    from packages.datasets.models import Case
+    from packages.judges.base import JudgeResult
 
 # ── Per-case ──────────────────────────────────────────────────────────────────
 

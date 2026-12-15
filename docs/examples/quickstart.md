@@ -1,20 +1,20 @@
 # API Quickstart
 
-The shortest verified system path is:
+Start the local platform and submit the built-in mock evaluations.
 
 ```bash
 make env
 make smoke
 ```
 
-That command starts the complete stack and creates a model system, version,
-dataset, case, and run through the public API. The run is dispatched through
-Redis, executed by the Celery worker, and checked through the result API.
+This creates a model system and version, then submits two synthetic datasets.
+The injection example passes. The schema output example omits required fields
+and blocks release. The smoke check verifies both decisions and the persisted
+case results through the API. Open [Runs](http://localhost:3000/runs) to review them.
 
 For a real local model:
 
 ```bash
-make qwen-up
 make qwen-smoke
 ```
 
