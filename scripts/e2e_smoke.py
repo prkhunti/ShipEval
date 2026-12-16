@@ -141,6 +141,8 @@ def _evaluate(
         raise RuntimeError(f"run {run['id']} ended with status={run['status']}")
     if run["total_cases"] != len(cases) or run["error_cases"] != 0:
         raise RuntimeError(f"Unexpected run metrics for {run['id']}")
+    if not isinstance(run.get("gate_passed"), bool):
+        raise RuntimeError("The completed run has no persisted release decision")
     if args.provider == "mock" and run["gate_passed"] is not (suite == "injection"):
         raise RuntimeError(f"Unexpected mock gate decision for {suite}")
     results = _request(client, "GET", f"/runs/{run['id']}/results")

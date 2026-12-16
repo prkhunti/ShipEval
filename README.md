@@ -4,6 +4,7 @@ Test how your AI application behaves and block a release when critical checks fa
 
 [![CI](https://github.com/prkhunti/ShipEval/actions/workflows/ci.yaml/badge.svg)](https://github.com/prkhunti/ShipEval/actions/workflows/ci.yaml)
 [![Standalone SDK](https://github.com/prkhunti/ShipEval/actions/workflows/sdk.yaml/badge.svg)](https://github.com/prkhunti/ShipEval/actions/workflows/sdk.yaml)
+[![Local Qwen evaluation](https://github.com/prkhunti/ShipEval/actions/workflows/qwen.yaml/badge.svg)](https://github.com/prkhunti/ShipEval/actions/workflows/qwen.yaml)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](infra/docker-compose.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -281,6 +282,16 @@ These integrations belong to the platform. To call a model from the CLI, provide
 Python wrapper. Check hosted model availability and charges with your provider.
 
 ## Quick Start: Real Local Qwen
+
+To test without installing anything locally, open [Local Qwen evaluation](https://github.com/prkhunti/ShipEval/actions/workflows/qwen.yaml)
+in GitHub Actions and select **Run workflow** on `main`. You need write access
+to run it, or you can use your own fork with Actions enabled. The workflow runs
+`qwen2.5:1.5b-instruct` through Ollama on the runner with cloud inference
+disabled. It uses no hosted API keys. Regular push CI stays offline for inference.
+
+The run submits a synthetic case through the API and checks worker completion,
+model provenance, the stored gate decision and the runs page. A passing workflow
+means the evaluation completed. The model can still fail the release gate.
 
 Allow extra disk space and memory for Ollama. The first run downloads the configured
 model into a Docker volume.
